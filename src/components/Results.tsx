@@ -1,3 +1,4 @@
+import { InkTrace } from "./OpeningInk";
 import { fmt, riskChecks, type Calculation } from "../lib/calculator";
 type Metric = [label: string, value: string, note: string, tone?: string];
 
@@ -32,6 +33,7 @@ export default function Results({
         tabIndex={-1}
         aria-label="计算结果"
       >
+        <InkTrace kind="frame" />
         <div className="panel-heading">
           <div><span className="eyebrow">计算结果</span><h2>仓位计划</h2></div>
           <span className="unit-tag">待计算</span>
@@ -131,6 +133,7 @@ export default function Results({
   ];
   return (
     <section className="panel results" id="plan" tabIndex={-1} aria-label="计算结果">
+      <InkTrace kind="frame" />
       <div className="panel-heading">
         <div>
           <span className="eyebrow">计算结果</span>

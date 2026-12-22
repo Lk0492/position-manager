@@ -5,6 +5,7 @@ import History from "./components/History";
 import PwaUpdate from "./components/PwaUpdate";
 import GreetingBar from "./components/GreetingBar";
 import AppearanceControl from "./components/AppearanceControl";
+import { InkTrace, useOpeningInk } from "./components/OpeningInk";
 import { useScrollReveal } from "./lib/useScrollReveal";
 import SiteFooter from "./components/SiteFooter";
 import {
@@ -33,6 +34,7 @@ export default function App() {
   const history = useLocalData<Calculation[]>(HISTORY_KEY, [], validHistory);
   const symbols = useLocalData<string[]>(SYMBOLS_KEY, [], validSymbols);
   const pageRef = useScrollReveal();
+  const drawing = useOpeningInk();
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const updateOnline = () => setOnline(navigator.onLine);
@@ -69,12 +71,12 @@ export default function App() {
     hasWarn = checks.some((c) => c.level === "warn");
   const isCurrent = !!result && JSON.stringify(form) === calculatedForm;
   return (
-    <div className="app" ref={pageRef}>
+    <div className="app" ref={pageRef} data-opening={drawing ? "ink" : undefined}>
       <header className="site-header">
         <a className="brand" href="/" aria-label="仓位管理器首页">
           <span className="brand-icon" aria-hidden="true">
             <svg width="25" height="25" viewBox="0 0 24 24" fill="none">
-              <path d="M4 18.5h16M6 15v-4m6 4V5m6 10V8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <path pathLength="1" d="M4 18.5h16M6 15v-4m6 4V5m6 10V8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
           </span>
           <span>
@@ -93,17 +95,22 @@ export default function App() {
             {online ? "本地存储 · 隐私优先" : "离线模式"}
           </span>
         </div>
+        <InkTrace kind="rail" />
       </header>
       <main>
         <section className="hero">
           <div>
-            <h1>仓位<span>计算</span></h1>
+            <h1>
+              <b className="title-fill">仓位<span>计算</span></b>
+              <i className="title-sketch" aria-hidden="true">仓位计算</i>
+            </h1>
             <p>输入开仓价和止损价，估算仓位、保证金与风险预算。</p>
           </div>
           <dl className="current-settings" aria-label="当前设置">
             <div><dt>单笔风险预算</dt><dd>{form.maxLossPercent}%</dd></div>
             <div><dt>杠杆倍数</dt><dd>{form.leverage}×</dd></div>
           </dl>
+          <InkTrace kind="rail" />
         </section>
         {(history.error || symbols.error) && (
           <div className="notice danger" role="alert">

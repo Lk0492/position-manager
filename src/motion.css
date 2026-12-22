@@ -54,16 +54,11 @@
 /* Tactile feedback for mouse, touch and keyboard activation. */
 @media (prefers-reduced-motion: no-preference) {
   /* The amount is always the real value. Only non-interactive content moves. */
-  .hero h1,
-  .hero p,
-  .hero .current-settings,
   .result-number,
   .result-steps > .metric,
   .metric-disclosure[open] > .metrics-grid {
     animation: workspace-step-in var(--step-time, 300ms) cubic-bezier(.2,.75,.25,1) var(--step-delay, 0ms) backwards;
   }
-  .hero p { --step-delay: 35ms; }
-  .hero .current-settings { --step-delay: 65ms; }
   .result-steps > .metric { --step-travel: 6px; --step-time: 240ms; }
   .result-steps > .metric:nth-child(1) { --step-delay: 25ms; }
   .result-steps > .metric:nth-child(2) { --step-delay: 55ms; }
@@ -133,4 +128,113 @@
   }
   .site-header nav > a { display: inline-flex; }
   .header-tools .local-badge:not([data-offline="true"]) { display: none; }
+}
+
+/* Opening score: brand and ruling → title contour and ink → panel outlines and details.
+   The controls, values and warnings never become transparent or move. */
+.ink-trace, .title-sketch { display: none; }
+.hero h1 { position: relative; }
+.title-fill, .title-sketch { font: inherit; letter-spacing: inherit; }
+.title-fill { display: inline-block; }
+.site-header, .hero, .workspace > .panel { position: relative; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-opening="ink"] { --ink-color: var(--focus); }
+  [data-opening="ink"] .ink-trace {
+    display: block; position: absolute; z-index: 1;
+    margin: 0; padding: 0; overflow: visible; pointer-events: none;
+    stroke: var(--ink-color); stroke-linecap: round;
+  }
+  .ink-rail { left: 0; bottom: -4px; width: 100%; height: 8px; }
+  .ink-frame { inset: 0; width: 100%; height: 100%; }
+  .ink-frame rect {
+    width: calc(100% - 2px); height: calc(100% - 2px);
+    rx: calc(var(--radius) - 1px); ry: calc(var(--radius) - 1px);
+  }
+  .site-header { --ink-delay: 0ms; --ink-run: 650ms; }
+  .hero { --ink-delay: 160ms; --ink-run: 700ms; }
+  .workspace > .calculator { --ink-delay: 240ms; --ink-run: 1010ms; }
+  .workspace > .results { --ink-delay: 390ms; --ink-run: 1010ms; }
+  [data-opening="ink"] .ink-line {
+    stroke-width: 1.65px; stroke-dasharray: 1 1;
+    animation: ink-outline var(--ink-run) cubic-bezier(.33,.04,.36,1) var(--ink-delay) both;
+  }
+  [data-opening="ink"] .ink-point {
+    stroke-width: 3.2px; stroke-dasharray: .007 .993;
+    animation: ink-pen var(--ink-run) cubic-bezier(.33,.04,.36,1) var(--ink-delay) both;
+  }
+  [data-opening="ink"] .brand-icon path {
+    stroke-dasharray: 1;
+    animation: ink-logo 620ms ease-out both;
+  }
+  [data-opening="ink"] .hero .title-sketch {
+    display: block; position: absolute; inset: 0 auto auto 0; white-space: nowrap;
+    pointer-events: none; color: transparent; -webkit-text-stroke: 1px var(--ink-color);
+    animation: ink-letter-outline 850ms cubic-bezier(.22,.62,.35,1) 70ms both;
+  }
+  [data-opening="ink"] .title-fill {
+    animation: ink-letter-fill 650ms cubic-bezier(.28,.64,.35,1) 230ms both;
+  }
+  [data-opening="ink"] .hero p {
+    animation: ink-letter-fill 570ms ease-out 260ms backwards;
+  }
+  [data-opening="ink"] .workspace > .panel {
+    isolation: isolate;
+    animation: ink-paper var(--ink-run) ease-out var(--ink-delay) backwards;
+  }
+  [data-opening="ink"] .workspace > .panel::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    border-radius: inherit; background: var(--surface);
+    animation: ink-surface 680ms cubic-bezier(.32,.62,.35,1) var(--ink-delay) both;
+  }
+  [data-opening="ink"] .workspace .panel-heading { position: relative; }
+  [data-opening="ink"] .workspace .panel-heading h2 {
+    animation: ink-letter-fill 440ms ease-out calc(var(--ink-delay) + 30ms) backwards;
+  }
+  [data-opening="ink"] .empty-results .position-hero {
+    animation: ink-surface 580ms ease-out 520ms backwards;
+  }
+  /* Etch the bottom edge of the opening controls, not the values or focus outline. */
+  [data-opening="ink"] .calculator .panel-heading + .fields > * { position: relative; }
+  [data-opening="ink"] .calculator .panel-heading + .fields > *::after {
+    content: ""; position: absolute; bottom: 1px; left: 8px; right: 8px; height: 1px;
+    pointer-events: none; transform-origin: left; background: var(--ink-color);
+    animation: ink-ruling 640ms ease-out var(--field-stroke, 430ms) both;
+  }
+  [data-opening="ink"] .calculator .panel-heading + .fields > :nth-child(2) { --field-stroke: 500ms; }
+  [data-opening="ink"] .calculator .panel-heading + .fields > :nth-child(3) { --field-stroke: 570ms; }
+  [data-opening="ink"] .calculator .panel-heading + .fields > :nth-child(4) { --field-stroke: 640ms; }
+  [data-opening="ink"] .calculator .panel-heading + .fields > :focus-within::after { display: none; }
+  [data-opening="ink"] .workspace .panel-heading::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -9px; height: 1px;
+    background: var(--ink-color); transform-origin: left; pointer-events: none;
+    animation: ink-ruling 570ms ease-out calc(var(--ink-delay) + 150ms) both;
+  }
+}
+@keyframes ink-outline {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  5% { opacity: .9; }
+  75% { stroke-dashoffset: 0; opacity: .75; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes ink-pen {
+  0% { stroke-dashoffset: 0; opacity: 0; }
+  5% { opacity: 1; }
+  75%, 100% { stroke-dashoffset: -.993; opacity: 0; }
+}
+@keyframes ink-logo { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ink-letter-outline {
+  0% { clip-path: inset(0 100% 0 0); opacity: .9; }
+  56% { clip-path: inset(0 0 0 0); opacity: .8; }
+  100% { clip-path: inset(0 0 0 0); opacity: 0; }
+}
+@keyframes ink-letter-fill { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes ink-paper { from { border-color: transparent; background-color: var(--canvas); } to { border-color: var(--line); background-color: var(--canvas); } }
+@keyframes ink-surface {
+  from { clip-path: polygon(0 0, 0 0, 0 0, 0 0); }
+  to { clip-path: polygon(0 0, 200% 0, 0 200%, 0 100%); }
+}
+@keyframes ink-ruling {
+  0% { transform: scaleX(0); opacity: 0; }
+  55% { transform: scaleX(1); opacity: .65; }
+  100% { transform: scaleX(1); opacity: 0; }
 }

@@ -1,3 +1,4 @@
+import { InkTrace } from "./OpeningInk";
 import {
   useRef,
   useState,
@@ -105,13 +106,13 @@ export default function CalculatorForm({
       id="parameters"
       tabIndex={-1}
       className="panel calculator"
-      data-reveal
       onSubmit={(e) => {
         e.preventDefault();
         onCalculate();
       }}
       noValidate
     >
+      <InkTrace kind="frame" />
       <div className="panel-heading">
         <div>
           <span className="eyebrow">交易设置</span>
