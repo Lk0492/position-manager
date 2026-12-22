@@ -1,4 +1,22 @@
 import { fmt, riskChecks, type Calculation } from "../lib/calculator";
+type Metric = [label: string, value: string, note: string, tone?: string];
+
+function MetricGrid({
+  label, items, enter = false,
+}: { label: string; items: Metric[]; enter?: boolean }) {
+  return (
+    <dl className={enter ? "metrics-grid result-steps" : "metrics-grid"} aria-label={label}>
+      {items.map(([name, value, note, tone]) => (
+        <div className="metric" key={name}>
+          <dt className="metric-label">{name}</dt>
+          <dd className={`metric-value ${tone ?? ""}`}>{value}</dd>
+          <dd className="metric-note">{note}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export default function Results({
   result: r,
   stale,
@@ -10,37 +28,24 @@ export default function Results({
     return (
       <section
         className="panel results empty-results"
+        id="plan"
+        tabIndex={-1}
         aria-label="计算结果"
-        data-reveal
       >
-        <div className="empty-illustration" aria-hidden="true">
-          <span>↗</span>
-          <i />
-          <i />
-          <i />
+        <div className="panel-heading">
+          <div><span className="eyebrow">计算结果</span><h2>仓位计划</h2></div>
+          <span className="unit-tag">待计算</span>
         </div>
-        <span className="eyebrow">PLAN BEFORE YOU TRADE</span>
-        <h2>先计算，再做决定。</h2>
-        <p>
-          填写账户、开仓与止损价格，
-          <br />
-          查看适合你的仓位和风险检查。
-        </p>
-        <div className="empty-metrics">
-          <div>
-            <b>01</b>
-            <span>明确风险预算</span>
-          </div>
-          <div>
-            <b>02</b>
-            <span>计算合理仓位</span>
-          </div>
-          <div>
-            <b>03</b>
-            <span>检查交易计划</span>
-          </div>
+        <div className="position-hero">
+          <div className="metric-label">估算名义仓位</div>
+          <div className="position-amount" aria-label="尚未计算">— <small>USDT</small></div>
+          <p>填好价格后点击「计算仓位」，这里会显示估算值。</p>
         </div>
-        <div className="empty-note">杠杆决定保证金，仓位决定风险。</div>
+        <div className="plan-placeholder">
+          <span>所需保证金</span><span>—</span>
+          <span>计划亏损预算</span><span>—</span>
+        </div>
+        <a className="jump-to-price" href="#entryPrice">前往开仓价格</a>
       </section>
     );
   const checks = riskChecks(r),
@@ -50,7 +55,7 @@ export default function Results({
     r.entryPrice < 1
       ? Math.min(14, Math.max(6, -Math.floor(Math.log10(r.entryPrice)) + 4))
       : 2;
-  const metrics: [string, string, string, string?][] = [
+  const overview: Metric[] = [
     [
       "所需保证金",
       `${fmt(r.marginRequired)} USDT`,
@@ -58,11 +63,24 @@ export default function Results({
       "neutral",
     ],
     [
-      "最大亏损金额",
+      "计划亏损预算",
       `${fmt(r.maxLossAmount)} USDT`,
-      `账户总额的 ${r.maxLossPct}%（含手续费）`,
+      `账户总额的 ${r.maxLossPct}%；实际损失可能超出预算`,
       "red",
     ],
+    [
+      "参考数量",
+      fmt(r.quantity, r.qtyDecimals),
+      `${r.symbol || "币"} · 名义仓位 ÷ 开仓价`,
+    ],
+    [
+      "盈亏比",
+      `${fmt(r.riskRewardRatio)}:1`,
+      "止盈时估算净收益 ÷ 计划亏损预算",
+      r.riskRewardRatio >= 3 ? "green" : "red",
+    ],
+  ];
+  const detail: Metric[] = [
     [
       "止损距离",
       `${fmt(r.stopDistancePct, 4)}%`,
@@ -93,15 +111,10 @@ export default function Results({
       "neutral",
     ],
     [
-      "预期净盈利",
+      "止盈时估算净收益",
       `${fmt(r.expectedProfit)} USDT`,
       "止盈盈利 − 双边手续费",
       "green",
-    ],
-    [
-      "可买入数量",
-      fmt(r.quantity, r.qtyDecimals),
-      `${r.symbol || "币"} · 名义仓位 ÷ 开仓价`,
     ],
     [
       "真实杠杆",
@@ -115,24 +128,18 @@ export default function Results({
       "所需保证金 ÷ 账户总额",
       r.marginRatioPct > 30 ? "red" : "",
     ],
-    [
-      "盈亏比",
-      `${fmt(r.riskRewardRatio)}:1`,
-      "预期净盈利 ÷ 最大亏损",
-      r.riskRewardRatio >= 3 ? "green" : "red",
-    ],
   ];
   return (
-    <section className="panel results" aria-label="计算结果" data-reveal>
+    <section className="panel results" id="plan" tabIndex={-1} aria-label="计算结果">
       <div className="panel-heading">
         <div>
-          <span className="eyebrow">02 / POSITION PLAN</span>
-          <h2>你的仓位计划</h2>
+          <span className="eyebrow">计算结果</span>
+          <h2>仓位计划</h2>
         </div>
         <span
-          className={`status ${danger ? "danger" : warn ? "warn" : "pass"}`}
+          className={stale ? "unit-tag" : `status ${danger ? "danger" : warn ? "warn" : "pass"}`}
         >
-          {danger ? "存在风险" : warn ? "留意风险" : "检查通过"}
+          {stale ? "待重新计算" : danger ? "存在风险" : warn ? "留意风险" : "检查通过"}
         </span>
       </div>
       {stale && (
@@ -149,29 +156,21 @@ export default function Results({
         <span>{r.leverage}x</span>
       </div>
       <div className="position-hero">
-        <div className="metric-label">建议开仓名义仓位</div>
-        <div className="position-amount" data-testid="position-value">
+        <div className="metric-label">估算名义仓位</div>
+        <div key={r.id} className="position-amount result-number" data-testid="position-value">
           {fmt(r.positionValue)} <small>USDT</small>
         </div>
         <div className="position-footer">
           <span>账户 {fmt(r.accountTotal)} USDT</span>
           <span>真实杠杆 {fmt(r.realLeverage)}x</span>
         </div>
-        <div className="progress">
-          <i
+        <div className="progress" aria-hidden="true">
+          <i key={r.id} className="result-line"
             style={{ width: `${Math.min((r.realLeverage / 5) * 100, 100)}%` }}
           />
         </div>
       </div>
-      <div className="metrics-grid">
-        {metrics.map(([label, value, note, color]) => (
-          <div className="metric" key={label}>
-            <div className="metric-label">{label}</div>
-            <div className={`metric-value ${color ?? ""}`}>{value}</div>
-            <div className="metric-note">{note}</div>
-          </div>
-        ))}
-      </div>
+      <MetricGrid key={r.id} label="关键指标" items={overview} enter />
       <div className="liquidation">
         <div>
           <div className="metric-label">预估爆仓价格</div>
@@ -185,7 +184,7 @@ export default function Results({
       </div>
       <div className="risk-heading">
         <h3>逐条风险检查</h3>
-        <span>{checks.filter((c) => c.level === "pass").length} / 7 通过</span>
+        <span>{checks.filter((c) => c.level === "pass").length} / {checks.length} 通过</span>
       </div>
       <div className="risk-checks">
         {checks.map((c) => (
@@ -200,10 +199,14 @@ export default function Results({
           </div>
         ))}
       </div>
+      <details className="metric-disclosure">
+        <summary>详细指标 <span>（{detail.length} 项）</span></summary>
+        <MetricGrid label="详细指标" items={detail} />
+      </details>
       <div className="notice recovery-note">
-        本次最大亏损 {r.maxLossPct}%，需要上涨{" "}
+        若账户按预算亏损 {r.maxLossPct}%，需上涨{" "}
         {fmt((r.maxLossPct / (100 - r.maxLossPct)) * 100)}%
-        才能回本。小额止损，让下一次机会仍有选择。
+        才能回到原余额。估算未计滑点或跳空，实际亏损可能更高。
       </div>
     </section>
   );

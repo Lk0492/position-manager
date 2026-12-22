@@ -24,12 +24,6 @@
   font-size: 16px;
   line-height: 1.7;
 }
-.hero-mark > span:first-child {
-  font-size: 11px;
-}
-.hero-mark > span:last-child {
-  font-size: 12px;
-}
 .greeting {
   font-size: 14px;
 }
@@ -114,16 +108,6 @@ input::placeholder {
 .empty-results p {
   font-size: 16px;
   line-height: 1.75;
-}
-.empty-metrics b {
-  font-size: 12px;
-}
-.empty-metrics span {
-  font-size: 13px;
-}
-.empty-note {
-  font-size: 14px;
-  line-height: 1.7;
 }
 .status,
 .result-tags span {
@@ -313,18 +297,6 @@ td {
   .empty-results h2 {
     font-size: 25px;
   }
-  .empty-results {
-    min-height: 420px;
-  }
-  .empty-metrics {
-    gap: 22px;
-  }
-  .empty-metrics span {
-    font-size: 13px;
-  }
-  .empty-note {
-    font-size: 14px;
-  }
   .metric-value {
     font-size: 20px;
   }
@@ -396,13 +368,6 @@ td {
   .loss-reminder > div {
     grid-template-columns: 1fr;
     gap: 8px;
-  }
-  .empty-metrics {
-    gap: 14px;
-  }
-  .empty-note {
-    padding-left: 0;
-    padding-right: 0;
   }
   .site-header nav > a {
     font-size: 13px;
@@ -504,9 +469,6 @@ td {
   .app {
     max-width: 760px;
   }
-  .empty-results {
-    min-height: 420px;
-  }
 }
 @media (max-width: 800px) {
   .local-badge {
@@ -517,16 +479,11 @@ td {
   .panel-heading {
     flex-wrap: wrap;
   }
-  .empty-metrics {
-    width: 100%;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .empty-metrics > div {
-    flex: 1;
-  }
-  .empty-metrics span {
-    line-height: 1.7;
+  .header-tools .local-badge[data-offline="true"] {
+    width: auto;
+    height: auto;
+    padding: 2px 5px;
+    font-size: 12px;
   }
   .position-amount {
     font-size: clamp(30px, 8vw, 38px);
@@ -556,9 +513,6 @@ td {
     font-size: clamp(28px, 7.5vw, 34px);
     letter-spacing: -1px;
   }
-  .mobile-break {
-    display: block;
-  }
   .greeting time {
     letter-spacing: 0;
   }
@@ -576,9 +530,6 @@ td {
   }
   .empty-results p {
     font-size: 14px;
-  }
-  .empty-metrics span {
-    font-size: 12px;
   }
   .metric:nth-child(odd) {
     padding-right: 10px;

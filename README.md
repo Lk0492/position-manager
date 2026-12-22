@@ -1,6 +1,16 @@
 # 仓位管理器
 
-一个纯前端的加密货币仓位计算 PWA，使用 React 19、TypeScript 和 Vite。计算与历史记录全部在浏览器中完成，无账户、数据库或外部行情请求。
+给定账户余额、可承受的亏损比例和止损距离，估算一笔交易的名义仓位、保证金和数量。**这是计算器，不是交易终端**：不读行情、不连接账户、不会下单。React 19 + TypeScript 编写，Vite 构建为可离线使用的网页（PWA）。
+
+## 第一次使用
+
+1. 在「参数」选方向，填账户总额并设置单笔风险预算。交易所名称与手续费预设是独立字段，费率不会按实时账户自动更新。
+2. 填开仓价格与止损价格。做多的止损要低于开仓价，做空则要高于开仓价。只想试试看？在价格为空时点「填入示例价格」，不会覆盖已输入的价格或自动保存记录。
+3. 点击「计算仓位」，在「结果」先看名义仓位、保证金、计划亏损预算、参考数量和盈亏比。风险检查始终显示；需要看手续费、保本价等时，再展开「详细指标」。成功的计算会进入本机「历史」。更改参数后请重新计算。
+
+**核对示例，不是行情或下单建议：** 保留默认做空、账户 1,450 USDT、风险预算 2%、杠杆 2 倍、Taker 费率 0.045%，填入开仓价 100、止损价 105。此时亏损预算为 29.00 USDT，估算名义仓位 **569.74 USDT**，所需保证金 **284.87 USDT**，自动止盈价 **84.64**。预算不等于真实损失上限，滑点、跳空等可能让损失更高。
+
+**按目的阅读：** [在电脑上运行](#本地开发) · [如何估算](#计算口径) · [历史在哪里](#数据兼容与迁移) · [服务器部署与回滚](#部署在本机)。只是本地试用，不需要配置服务器、域名或备案。
 
 ## 功能
 
@@ -15,19 +25,29 @@
 
 ## 本地开发
 
-要求 Node.js 22.12+（本机使用 Node.js 24）。
+检出要运行的分支，然后进入同时包含 `package.json` 和 `mise.toml` 的目录。本项目在浏览器里运行，只用 Node 构建；不需要 Java、Python、数据库、交易所账户或 API 密钥。
 
-```bash
-npm ci
-npm run dev
-```
+**使用 mise（推荐）。** 按[官方说明](https://mise.jdx.dev/installing-mise.html)安装 mise 后，先看一眼仓库的 `mise.toml`：它只固定 Node.js `24.24.0`，不含安装钩子、环境变量或全局设置。然后运行：
 
-```bash
-npm test
-npm run build
-npx playwright install --with-deps chromium
-npm run test:e2e
-```
+~~~bash
+mise install
+mise exec -- node --version     # 应为 v24.24.0
+mise exec -- npm ci
+mise exec -- npm run dev
+~~~
+
+打开终端显示的网址（默认 `http://127.0.0.1:5173`）。`mise exec --` 不要求修改 shell 启动文件。`mise` 选择 Node，`npm ci` 按 `package-lock.json` 安装应用依赖；首次安装需要联网：当前锁文件从 `registry.npmmirror.com` 下载常规 npm 包，从 `cdn.sheetjs.com` 下载 Excel 库。只开放默认 npm registry 不够；安装 Node 时还需允许对应的 Node 下载源。已有相同版本的 Node 时，也可不装 mise，直接用 `npm ci` 和 `npm run dev`。
+
+**验证。** 在同一目录另开终端，先跑单元测试，再构建生产包。浏览器测试读取 `dist/`，所以不能跳过构建：
+
+~~~bash
+mise exec -- npm test
+mise exec -- npm run build
+mise exec -- npx playwright install chromium
+mise exec -- npm run test:e2e
+~~~
+
+Linux 环境如果缺少 Chromium 的系统依赖，请由环境管理员配置镜像；日常开发不需要修改系统软件。线上只需托管构建产物 `dist/`。在其他 Java 或 Python 仓库单独维护自己的 `mise.toml`，不要为那些项目改这里的 Node 版本。
 
 `tests/legacy.html` 是重构前的源码快照，仅用于测试，不会打包发布。回归测试直接运行旧版公式，比较多空方向、各费率预设和自定义费率的结果。
 
@@ -164,6 +184,8 @@ deploy/               静态服务、systemd、Caddy 和发布脚本
 - [MDN color-scheme](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme)
 
 ## 滚动与动态效果
+
+标题、说明和桌面摘要短暂错峰入场；点击「计算仓位」后，真实金额马上可读，四项关键指标在约 0.36 秒内依次落位。修改字段不会重播；再次成功计算才重播。风险检查和预估强平价不参加入场，已展开的详细指标也不因重新计算而关闭。系统开启「减少动态效果」时直接显示最终状态。
 
 保留浏览器原生的触摸、鼠标与惯性滚动。锚点导航使用 CSS smooth；下方模块通过 IntersectionObserver 在进入视口时播放 820ms、40px 的上移、轻微缩放和淡入，只动画 transform／opacity，不注册滚轮／touchmove 拦截，不运行逐帧布局测量。模块默认可见，首屏表单、滚动恢复、键盘聚焦、缺少观察器时均直接显示；主标题首次载入也有进场过渡；模块离开视口后重新进入会再次播放，完成后移除动画状态，不保留 will-change。系统启用“减少动态效果”时关闭进场及平滑锚点动画。
 

@@ -67,50 +67,44 @@ export default function App() {
   const checks = result ? riskChecks(result) : [];
   const hasDanger = checks.some((c) => c.level === "danger"),
     hasWarn = checks.some((c) => c.level === "warn");
+  const isCurrent = !!result && JSON.stringify(form) === calculatedForm;
   return (
     <div className="app" ref={pageRef}>
       <header className="site-header">
         <a className="brand" href="/" aria-label="仓位管理器首页">
-          <span className="brand-icon">仓</span>
+          <span className="brand-icon" aria-hidden="true">
+            <svg width="25" height="25" viewBox="0 0 24 24" fill="none">
+              <path d="M4 18.5h16M6 15v-4m6 4V5m6 10V8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </span>
           <span>
             仓位管理器<small>POSITION MANAGER</small>
           </span>
         </a>
-        <nav>
+        <nav aria-label="工作区导航">
+          <a href="#parameters">参数</a>
+          <a href="#plan">结果</a>
+          <a href="#history">历史</a>
+        </nav>
+        <div className="header-tools">
           <AppearanceControl />
-          <a href="#history">
-            计算历史 <span>↗</span>
-          </a>
-          <span className="local-badge">
+          <span className="local-badge" data-offline={!online}>
             <i />
             {online ? "本地存储 · 隐私优先" : "离线模式"}
           </span>
-        </nav>
+        </div>
       </header>
       <main>
         <section className="hero">
           <div>
-            <span className="eyebrow">LESS GUESSWORK. MORE DISCIPLINE.</span>
-            <h1>
-              每一笔交易，
-              <br className="mobile-break" />
-              都心中有数<span>。</span>
-            </h1>
-            <p>先定义风险，再决定仓位。让理性成为你的交易习惯。</p>
+            <h1>仓位<span>计算</span></h1>
+            <p>输入开仓价和止损价，估算仓位、保证金与风险预算。</p>
           </div>
-          <div className="hero-mark" aria-hidden="true">
-            <span>RISK</span>
-            <strong>
-              ≤ 2<small>%</small>
-            </strong>
-            <span>每笔风险 · 建议上限</span>
-          </div>
+          <dl className="current-settings" aria-label="当前设置">
+            <div><dt>单笔风险预算</dt><dd>{form.maxLossPercent}%</dd></div>
+            <div><dt>杠杆倍数</dt><dd>{form.leverage}×</dd></div>
+          </dl>
         </section>
-        <GreetingBar
-          hasResult={!!result}
-          hasDanger={hasDanger}
-          hasWarn={hasWarn}
-        />
         {(history.error || symbols.error) && (
           <div className="notice danger" role="alert">
             {history.error || symbols.error}
@@ -133,10 +127,15 @@ export default function App() {
           />
           <Results
             result={result}
-            stale={!!result && JSON.stringify(form) !== calculatedForm}
+            stale={!!result && !isCurrent}
           />
         </div>
         <History records={history.value} save={history.save} notify={notify} />
+        <GreetingBar
+          hasResult={isCurrent}
+          hasDanger={isCurrent && hasDanger}
+          hasWarn={isCurrent && hasWarn}
+        />
         <section className="principles" aria-label="策略核心规则">
           <div className="principles-heading" data-reveal>
             <span className="eyebrow">THE DISCIPLINE BEHIND THE NUMBERS</span>

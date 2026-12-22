@@ -102,6 +102,8 @@ export default function CalculatorForm({
   }
   return (
     <form
+      id="parameters"
+      tabIndex={-1}
       className="panel calculator"
       data-reveal
       onSubmit={(e) => {
@@ -112,8 +114,8 @@ export default function CalculatorForm({
     >
       <div className="panel-heading">
         <div>
-          <span className="eyebrow">01 / PARAMETERS</span>
-          <h2>设置你的交易</h2>
+          <span className="eyebrow">交易设置</span>
+          <h2>计算参数</h2>
         </div>
         <span className="unit-tag">USDT 本位</span>
       </div>
@@ -160,10 +162,30 @@ export default function CalculatorForm({
       </div>
       <div className="section-divider">
         <span>价格与杠杆</span>
+        {!form.entryPrice && !form.stopLoss && !form.takeProfit && (
+          <button
+            type="button"
+            className="text-button example-prices"
+            onClick={() => {
+              setManualTarget(false);
+              setForm((current) => {
+                const next = {
+                  ...current,
+                  entryPrice: "100",
+                  stopLoss: current.direction === "long" ? "95" : "105",
+                };
+                return { ...next, takeProfit: autoTakeProfit(next) };
+              });
+              notify("已填入示例价格，不是实时行情；点击计算后才会记入历史");
+            }}
+          >
+            填入示例价格
+          </button>
+        )}
       </div>
       <div className="fields two-col">
         {field("entryPrice", "开仓价格 *", "例如 100000")}
-        {field("stopLoss", "止损价格 *", "例如 105000")}
+        {field("stopLoss", "止损价格 *", form.direction === "long" ? "低于开仓价" : "高于开仓价")}
         {field(
           "takeProfit",
           "止盈价格",
@@ -314,7 +336,7 @@ export default function CalculatorForm({
       )}
       <div className="form-actions">
         <button type="submit" className="button primary">
-          计算仓位 <span>↗</span>
+          计算仓位
         </button>
         <button
           type="button"
