@@ -67,7 +67,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByLabel("止损价格", { exact: false }).fill("105000");
       await page.getByLabel("手续费预设").selectOption("custom_fee");
       await page.getByRole("button", { name: "计算仓位" }).click();
-      await expect(page.getByTestId("position-value")).toContainText("569.74");
+      await expect(page.getByTestId("position-value")).toContainText("569.49");
       await page.getByLabel("交易币种").fill("BTC");
       await page.getByRole("button", { name: "添加", exact: false }).click();
       await expect(page.locator(".toast")).toBeVisible();
@@ -125,7 +125,7 @@ test("system appearance changes live without losing inputs, results or saved his
     await expect(page.getByLabel("开仓价格", { exact: false })).toHaveValue(
       "100000",
     );
-    await expect(page.getByTestId("position-value")).toContainText("569.74");
+    await expect(page.getByTestId("position-value")).toContainText("569.49");
     await expect(page.locator("tbody tr")).toHaveCount(1);
     await checkTextContrast(page);
   }

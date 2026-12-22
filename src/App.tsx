@@ -5,8 +5,9 @@ import History from "./components/History";
 import PwaUpdate from "./components/PwaUpdate";
 import GreetingBar from "./components/GreetingBar";
 import AppearanceControl from "./components/AppearanceControl";
-import { InkTrace, useOpeningInk } from "./components/OpeningInk";
-import { useScrollReveal } from "./lib/useScrollReveal";
+
+import { useBlueprint } from "./lib/useScrollReveal";
+import { OpeningInk } from "./components/OpeningInk";
 import SiteFooter from "./components/SiteFooter";
 import {
   calculate,
@@ -33,8 +34,7 @@ export default function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const history = useLocalData<Calculation[]>(HISTORY_KEY, [], validHistory);
   const symbols = useLocalData<string[]>(SYMBOLS_KEY, [], validSymbols);
-  const pageRef = useScrollReveal();
-  const drawing = useOpeningInk();
+  const pageRef = useBlueprint();
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
     const updateOnline = () => setOnline(navigator.onLine);
@@ -71,7 +71,7 @@ export default function App() {
     hasWarn = checks.some((c) => c.level === "warn");
   const isCurrent = !!result && JSON.stringify(form) === calculatedForm;
   return (
-    <div className="app" ref={pageRef} data-opening={drawing ? "ink" : undefined}>
+    <div className="app" ref={pageRef}>
       <header className="site-header">
         <a className="brand" href="/" aria-label="仓位管理器首页">
           <span className="brand-icon" aria-hidden="true">
@@ -95,22 +95,19 @@ export default function App() {
             {online ? "本地存储 · 隐私优先" : "离线模式"}
           </span>
         </div>
-        <InkTrace kind="rail" />
+
       </header>
       <main>
         <section className="hero">
           <div>
-            <h1>
-              <b className="title-fill">仓位<span>计算</span></b>
-              <i className="title-sketch" aria-hidden="true">仓位计算</i>
-            </h1>
+            <h1>仓位<span>计算</span></h1>
             <p>输入开仓价和止损价，估算仓位、保证金与风险预算。</p>
           </div>
           <dl className="current-settings" aria-label="当前设置">
             <div><dt>单笔风险预算</dt><dd>{form.maxLossPercent}%</dd></div>
             <div><dt>杠杆倍数</dt><dd>{form.leverage}×</dd></div>
           </dl>
-          <InkTrace kind="rail" />
+
         </section>
         {(history.error || symbols.error) && (
           <div className="notice danger" role="alert">
@@ -144,12 +141,12 @@ export default function App() {
           hasWarn={isCurrent && hasWarn}
         />
         <section className="principles" aria-label="策略核心规则">
-          <div className="principles-heading" data-reveal>
+          <div className="principles-heading">
             <span className="eyebrow">THE DISCIPLINE BEHIND THE NUMBERS</span>
             <h2>让规则先于情绪。</h2>
           </div>
           <div className="principles-grid">
-            <article data-reveal>
+            <article>
               <span>01</span>
               <h3>看真实杠杆</h3>
               <p>
@@ -161,7 +158,7 @@ export default function App() {
                 {result ? `${fmt(result.realLeverage)}x` : "仓位决定风险"}
               </strong>
             </article>
-            <article data-reveal>
+            <article>
               <span>02</span>
               <h3>小额承担亏损</h3>
               <p>
@@ -173,7 +170,7 @@ export default function App() {
                 {result ? `${fmt(result.maxLossAmount)} USDT` : "1%–2%"}
               </strong>
             </article>
-            <article data-reveal>
+            <article>
               <span>03</span>
               <h3>关注盈亏比</h3>
               <p>
@@ -185,7 +182,7 @@ export default function App() {
                 {result ? `${fmt(result.riskRewardRatio)}:1` : "≥ 3:1"}
               </strong>
             </article>
-            <article data-reveal>
+            <article>
               <span>04</span>
               <h3>理解交易期望</h3>
               <p>
@@ -205,7 +202,7 @@ export default function App() {
             </article>
           </div>
         </section>
-        <div className="loss-reminder" data-reveal>
+        <div className="loss-reminder">
           <strong>亏损越大，回本越难。</strong>
           <div>
             {[
@@ -222,6 +219,7 @@ export default function App() {
         </div>
       </main>
       <SiteFooter />
+      <OpeningInk />
       {toast && (
         <div className="toast" role="status">
           {toast}

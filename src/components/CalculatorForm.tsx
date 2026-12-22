@@ -1,4 +1,3 @@
-import { InkTrace } from "./OpeningInk";
 import {
   useRef,
   useState,
@@ -112,7 +111,7 @@ export default function CalculatorForm({
       }}
       noValidate
     >
-      <InkTrace kind="frame" />
+
       <div className="panel-heading">
         <div>
           <span className="eyebrow">交易设置</span>
@@ -200,18 +199,19 @@ export default function CalculatorForm({
           "",
           [1, 2, 3, 5, 10, 15, 20, 50, 100].map((n) => (
             <option key={n} value={n}>
-              {n}x{n === 1 ? " · 现货" : ""}
+              {n}x{n === 1 ? " · 仍按合约估算" : ""}
             </option>
           )),
         )}
       </div>
       <div className="target-hint">
-        <span>
+        <span aria-live="polite">
           {manualTarget ? "使用手动止盈价格" : "自动止盈已计入双边手续费"}
         </span>
         <button
           type="button"
           className="text-button"
+          disabled={!manualTarget || !autoTakeProfit(form)}
           onClick={() => {
             setManualTarget(false);
             setForm((current) => ({

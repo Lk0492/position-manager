@@ -1,87 +1,26 @@
 import { test, expect } from "@playwright/test";
 
-for (const width of [390, 1440]) {
-  test(`sections arrive smoothly in either direction at ${width}px`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
-    await expect(page.locator("html")).toHaveCSS("scroll-behavior", "smooth");
-    await expect(page.locator(".calculator")).toHaveCSS("opacity", "1");
-    const rule = page.locator(".principles article").first();
-    await rule.evaluate((el) => {
-      const state = window as unknown as {
-        arrivalCount: number;
-        arrivalDuration: string;
-      };
-      state.arrivalCount = 0;
-      el.addEventListener("animationstart", (event) => {
-        if (
-          event.target === el &&
-          (event as AnimationEvent).animationName === "section-arrive"
-        ) {
-          state.arrivalCount += 1;
-          state.arrivalDuration = getComputedStyle(el).animationDuration;
-        }
-      });
-      el.scrollIntoView({ behavior: "instant", block: "center" });
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (window as unknown as { arrivalCount: number }).arrivalCount,
-        ),
-      )
-      .toBe(1);
-    expect(
-      await page.evaluate(
-        () =>
-          (window as unknown as { arrivalDuration: string }).arrivalDuration,
-      ),
-    ).toBe("0.82s");
-    await expect(rule).toHaveCSS("opacity", "1");
-    await expect(rule).toHaveCSS("transform", "none");
-    await page.evaluate(async () => {
-      scrollTo({ top: 0, behavior: "instant" });
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
-    });
-    await rule.evaluate((el) =>
-      el.scrollIntoView({ behavior: "instant", block: "center" }),
-    );
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (window as unknown as { arrivalCount: number }).arrivalCount,
-        ),
-      )
-      .toBe(2);
-    await expect(rule).toHaveCSS("transform", "none");
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    // Native anchor scrolling should finish at the actual journal.
-    await page.evaluate(async () => {
-      scrollTo({ top: 0, behavior: "instant" });
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
-    });
-    await page
-      .locator('.site-header a[href="#history"]')
-      .evaluate((el) => (el as HTMLAnchorElement).click());
-    await expect
-      .poll(() =>
-        page
-          .locator("#history")
-          .evaluate((el) => Math.abs(el.getBoundingClientRect().top)),
-      )
-      .toBeLessThan(30);
+for (const width of [390,1440]) {
+  test(`scroll distance scrubs the same frame, pauses while still, and never conceals finished content at ${width}px`,async({page})=>{
+    await page.setViewportSize({width,height:800});await page.emulateMedia({reducedMotion:"no-preference"});await page.goto("/");
+    const node=page.locator("#history");const id=await node.getAttribute("data-draft-id");expect(id).not.toBeNull();
+    const where=await node.evaluate(e=>e.getBoundingClientRect().top+scrollY);
+    const at=async(y:number)=>{await page.evaluate(y=>scrollTo({top:y,behavior:"instant"}),y);await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));};
+    await at(where-740);
+    const phase=()=>node.evaluate(el=>Number((el as HTMLElement).dataset.draftP));
+    await expect.poll(phase).toBeGreaterThan(50); const p1=await phase(); expect(p1).toBeLessThan(380);
+    const frame=page.locator(`.draft-box[data-for="${id}"]`);
+    await expect(frame.locator(".draft-size")).toBeVisible(); const first=await frame.locator(".draft-size").textContent();
+    await page.waitForTimeout(240);expect(await phase()).toBe(p1);
+    await at(where-677);const p2=await phase();expect(p2).toBeGreaterThan(p1+80);
+    expect(await frame.locator(".draft-size").textContent()).not.toBe(first);
+    await at(where-230); await expect(node).not.toHaveAttribute("data-draft-phase",/./);
+    await at(0);await at(where-680);await expect(frame).toHaveCount(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.locator('.site-header a[href="#history"]').evaluate(el=>(el as HTMLAnchorElement).click());
+    await expect.poll(()=>node.evaluate(el=>Math.abs(el.getBoundingClientRect().top))).toBeLessThan(30);
   });
 }
-
 test("reduced motion and a live preference change leave all content usable", async ({
   page,
 }) => {
@@ -103,7 +42,7 @@ test("keyboard focus and missing observer support never hide controls", async ({
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  const exportButton = page.getByRole("button", { name: "导出 Excel" });
+  const exportButton = page.locator(".history-filter").getByRole("button", { name: "全部" });
   await exportButton.focus();
   await expect(exportButton).toBeFocused();
   await expect(page.locator("#history")).toHaveCSS("opacity", "1");

@@ -541,3 +541,13 @@ td {
     font-size: 19px;
   }
 }
+
+/* Subtle depth on the workspace; reserve saturated color for the primary action. */
+body { background-image: radial-gradient(ellipse 68rem 22rem at 48% -9rem, var(--workspace-glow), transparent 82%); background-repeat: no-repeat; }
+.button.primary { background: var(--primary-fill); color: var(--primary-label); }
+@media (hover: hover) { .button.primary:hover { background: var(--primary-hover); } }
+@media (forced-colors: active) { body { background-image: none; } }
+
+.model-note { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; text-align: start; }
+.model-note summary { cursor: pointer; min-height: 34px; padding: 8px 0; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.model-note > p { color: var(--text-secondary); font-size: 13px; line-height: 1.7; margin: 6px 0; }

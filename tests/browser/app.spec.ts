@@ -21,10 +21,10 @@ test("calculation, persistence, manual target, Excel sheets, filter and delete",
   await page.goto("/");
   await fill(page);
   await expect(page.getByLabel("止盈价格", { exact: true })).toHaveValue(
-    "84640",
+    "84640.16",
   );
   await page.getByRole("button", { name: "计算仓位" }).click();
-  await expect(page.getByTestId("position-value")).toContainText("569.74");
+  await expect(page.getByTestId("position-value")).toContainText("569.49");
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.reload();
   await expect(page.locator("tbody tr")).toHaveCount(1);
@@ -161,7 +161,7 @@ test("PWA offline reload, calculation and lazy Excel export work", async ({
   await expect(page.getByText("离线模式", { exact: true })).toBeVisible();
   await fill(page);
   await page.getByRole("button", { name: "计算仓位" }).click();
-  await expect(page.getByTestId("position-value")).toContainText("569.74");
+  await expect(page.getByTestId("position-value")).toContainText("569.49");
   const event = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出 Excel" }).click();
   expect((await event).suggestedFilename()).toMatch(/\.xlsx$/);

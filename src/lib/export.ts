@@ -21,13 +21,15 @@ export function downloadHistory(historyData: Calculation[]) {
       "预期盈利(USDT)",
       "盈亏比(预期盈利:最大亏损)",
       "真实杠杆",
-      "爆仓价格",
+      "强平情景估算(非实时)",
       "止损距离(%)",
       "止盈距离(%)",
-      "手续费(USDT)",
+      "双边手续费(止盈情景,USDT)",
       "实际止损成本(%)",
       "保本价格",
       "手续费率(T/M%)",
+      "手续费口径",
+      "止损平仓费(USDT)",
     ],
     ...historyData.map((r, i) => [
       i + 1,
@@ -55,6 +57,8 @@ export function downloadHistory(historyData: Calculation[]) {
       r.actualStopCostPct.toFixed(4),
       r.breakEvenPrice,
       r.takerRate + "% / " + r.makerRate + "%",
+      r.feeModel === "per-fill-v1" ? "逐笔成交名义金额" : "历史快照（旧估算）",
+      r.closeFeeAtStop ?? null,
     ]),
   ];
 

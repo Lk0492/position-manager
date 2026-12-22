@@ -1,5 +1,11 @@
-import { InkTrace } from "./OpeningInk";
 import { fmt, riskChecks, type Calculation } from "../lib/calculator";
+function ModelNote() {
+  return <details className="model-note">
+    <summary>计算口径与限制</summary>
+    <p>按 U 本位线性合约、开平仓均为 Taker 估算。每笔手续费按该笔成交价计算。止损预算不含滑点、跳空和资金费；不接入交易账户。</p>
+    <p>强平仅展示单仓逐仓情景：固定维持保证金率 0.5%，无额外保证金和维持保证金速算额。不适用于全仓或组合账户，以交易所标记价格、仓位档位和真实强平价为准。</p>
+  </details>;
+}
 type Metric = [label: string, value: string, note: string, tone?: string];
 
 function MetricGrid({
@@ -33,7 +39,7 @@ export default function Results({
         tabIndex={-1}
         aria-label="计算结果"
       >
-        <InkTrace kind="frame" />
+
         <div className="panel-heading">
           <div><span className="eyebrow">计算结果</span><h2>仓位计划</h2></div>
           <span className="unit-tag">待计算</span>
@@ -48,6 +54,7 @@ export default function Results({
           <span>计划亏损预算</span><span>—</span>
         </div>
         <a className="jump-to-price" href="#entryPrice">前往开仓价格</a>
+        <ModelNote />
       </section>
     );
   const checks = riskChecks(r),
@@ -98,7 +105,7 @@ export default function Results({
     [
       "双边手续费",
       `${fmt(r.totalFee, 4)} USDT`,
-      `开仓 ${fmt(r.openFee, 4)} + 平仓 ${fmt(r.closeFee, 4)}`,
+      `开仓 ${fmt(r.openFee, 4)} + 止盈平仓 ${fmt(r.closeFee, 4)}；止损平仓费 ${fmt(r.closeFeeAtStop, 4)}`,
     ],
     [
       "实际止损成本",
@@ -133,7 +140,7 @@ export default function Results({
   ];
   return (
     <section className="panel results" id="plan" tabIndex={-1} aria-label="计算结果">
-      <InkTrace kind="frame" />
+
       <div className="panel-heading">
         <div>
           <span className="eyebrow">计算结果</span>
@@ -176,13 +183,13 @@ export default function Results({
       <MetricGrid key={r.id} label="关键指标" items={overview} enter />
       <div className="liquidation">
         <div>
-          <div className="metric-label">预估爆仓价格</div>
-          <strong className="red">{fmt(r.liqPrice, priceDigits)}</strong>
+          <div className="metric-label">逐仓强平情景估算</div>
+          <strong className="red">{r.liqPrice > 0 ? fmt(r.liqPrice, priceDigits) : "该假设下无正数解"}</strong>
         </div>
         <p>
           维持保证金率按 0.5% 估算，
           <br />
-          实际强平价以交易所为准。
+          不是交易所实时强平价。
         </p>
       </div>
       <div className="risk-heading">
@@ -206,6 +213,7 @@ export default function Results({
         <summary>详细指标 <span>（{detail.length} 项）</span></summary>
         <MetricGrid label="详细指标" items={detail} />
       </details>
+      <ModelNote />
       <div className="notice recovery-note">
         若账户按预算亏损 {r.maxLossPct}%，需上涨{" "}
         {fmt((r.maxLossPct / (100 - r.maxLossPct)) * 100)}%

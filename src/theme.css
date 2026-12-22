@@ -153,3 +153,19 @@
     --control-border: #98989f;
   }
 }
+
+/* A quiet blueprint tint, independent of long/short/risk semantics. */
+:root, :root[data-appearance="light"] {
+  --draft-line: #0879ae; --draft-badge: #08638f; --draft-on-badge: #fff; --draft-guide: #d0826a;
+  --workspace-glow: #dce9fb; --primary-fill: #1559aa; --primary-hover: #104789; --primary-label: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-appearance="light"]) {
+    --draft-line: #78c9f1; --draft-badge: #a1deff; --draft-on-badge: #0d2430; --draft-guide: #dd9e85;
+    --workspace-glow: #1e2d43; --primary-fill: #a5cbff; --primary-hover: #bdd9ff; --primary-label: #102039;
+  }
+}
+:root[data-appearance="dark"] {
+  --draft-line: #78c9f1; --draft-badge: #a1deff; --draft-on-badge: #0d2430; --draft-guide: #dd9e85;
+  --workspace-glow: #1e2d43; --primary-fill: #a5cbff; --primary-hover: #bdd9ff; --primary-label: #102039;
+}

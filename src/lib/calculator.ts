@@ -87,7 +87,9 @@ export interface Calculation {
   liqPrice: number;
   totalFee: number;
   openFee: number;
-  closeFee: number;
+  closeFee: number; // Take-profit exit fee (not the stop exit fee).
+  closeFeeAtStop?: number; // Optional so previously saved trade snapshots remain valid.
+  feeModel?: "per-fill-v1";
   stopDistancePct: number;
   profitDistancePct: number;
   feeCostPct: number;
@@ -123,7 +125,7 @@ export function fmtTime(date: Date) {
 function targetPrecision(price: number) {
   return price >= 1
     ? 2
-    : Math.min(14, Math.max(6, -Math.floor(Math.log10(price)) + 6));
+    : Math.min(14, Math.max(6, -Math.floor(Math.log10(price)) + 8));
 }
 export function autoTakeProfit(form: FormValues): string {
   const entry = Number(form.entryPrice),
@@ -133,16 +135,21 @@ export function autoTakeProfit(form: FormValues): string {
     ![entry, stop, taker].every(Number.isFinite) ||
     entry <= 0 ||
     stop <= 0 ||
-    taker < 0
+    taker < 0 || taker >= 100 || !["long","short"].includes(form.direction)
   )
     return "";
   if (form.direction === "long" ? stop >= entry : stop <= entry) return "";
-  const distance = Math.abs(entry - stop) / entry;
-  const profitDistance = 3 * (distance + (taker * 2) / 100) + (taker * 2) / 100;
-  const target =
-    entry * (1 + (form.direction === "long" ? 1 : -1) * profitDistance);
+  const f = taker / 100, sign = form.direction === "long" ? 1 : -1;
+  const lossPerUnit = Math.abs(entry - stop) + (entry + stop) * f;
+  // Solve signed P&L less both actual fill fees = three stop losses per unit.
+  const target = (entry * (1 + sign * f) + sign * 3 * lossPerUnit) / (1 - sign * f);
   if (target <= 0 || !Number.isFinite(target)) return "";
-  const rounded = Number(target.toFixed(targetPrecision(entry)));
+  const digits = targetPrecision(entry), step = 10 ** -digits;
+  let rounded = Number(target.toFixed(digits));
+  // Quantize outward: display precision must not turn a 3:1 target into less than 3:1.
+  if (sign * (rounded - target) < -Number.EPSILON * Math.abs(target) * 4)
+    rounded = Number((rounded + sign * step).toFixed(digits));
+  if (rounded <= 0) return "";
   if (form.direction === "long" ? rounded <= entry : rounded >= entry)
     return "";
   return String(rounded);
@@ -175,8 +182,10 @@ export function calculate(form: FormValues): Calculation {
     (!form.customFeeMaker.trim() || !form.customFeeTaker.trim())
   )
     throw new Error("请填写自定义手续费率，零手续费可输入 0");
-  if (makerRate < 0 || takerRate < 0) throw new Error("手续费率不能为负数");
+  if (makerRate < 0 || takerRate < 0 || makerRate >= 100 || takerRate >= 100)
+    throw new Error("手续费率须在 0%（含）至 100%（不含）之间");
   const direction = form.direction;
+  if (direction !== "long" && direction !== "short") throw new Error("交易方向无效");
   if (direction === "long" ? stopLoss >= entryPrice : stopLoss <= entryPrice)
     throw new Error(
       direction === "long"
@@ -198,28 +207,23 @@ export function calculate(form: FormValues): Calculation {
   const stopDistancePct = (Math.abs(entryPrice - stopLoss) / entryPrice) * 100;
   const profitDistancePct =
     (Math.abs(takeProfit - entryPrice) / entryPrice) * 100;
-  const feeCostPct = takerRate * 2;
+  const f = takerRate / 100, sign = direction === "long" ? 1 : -1;
+  const lossPerUnit = Math.abs(entryPrice - stopLoss) + f * (entryPrice + stopLoss);
+  const quantity = maxLossAmount / lossPerUnit;
+  const positionValue = quantity * entryPrice, marginRequired = positionValue / leverage;
+  const openFee = quantity * entryPrice * f, closeFeeAtStop = quantity * stopLoss * f;
+  const closeFee = quantity * takeProfit * f, totalFee = openFee + closeFee;
+  const feeCostPct = (openFee + closeFeeAtStop) / positionValue * 100;
   const actualStopCostPct = stopDistancePct + feeCostPct;
-  const positionValue = maxLossAmount / (actualStopCostPct / 100);
-  const marginRequired = positionValue / leverage;
-  const quantity = positionValue / entryPrice;
-  const qtyDecimals = entryPrice >= 10000 ? 4 : entryPrice >= 1000 ? 3 : 2;
-  const realLeverage = positionValue / accountTotal;
-  const openFee = (positionValue * takerRate) / 100,
-    closeFee = openFee,
-    totalFee = openFee + closeFee;
-  const expectedProfit =
-    (positionValue * profitDistancePct) / 100 -
-    (positionValue * feeCostPct) / 100;
+  const expectedProfit = quantity * sign * (takeProfit - entryPrice) - totalFee;
   const riskRewardRatio = expectedProfit / maxLossAmount;
-  const breakEvenPrice =
-    entryPrice +
-    ((direction === "long" ? 1 : -1) * entryPrice * feeCostPct) / 100;
-  const marginRatioPct = (marginRequired / accountTotal) * 100;
-  const liqPrice =
-    direction === "long"
-      ? entryPrice * (1 - 1 / leverage + 0.005)
-      : entryPrice * (1 + 1 / leverage - 0.005);
+  const breakEvenPrice = entryPrice * (1 + sign * f) / (1 - sign * f);
+  const qtyDecimals = entryPrice >= 10000 ? 4 : entryPrice >= 1000 ? 3 : 2;
+  const realLeverage = positionValue / accountTotal, marginRatioPct = marginRequired / accountTotal * 100;
+  // Illustrative isolated linear contract only: initial margin + P&L = mark notional × MMR.
+  // No added collateral, other positions, funding, maintenance deduction or liquidation fee.
+  const assumedMMR = .005;
+  const liqPrice = entryPrice * (1 - sign / leverage) / (1 - sign * assumedMMR);
   if (
     ![
       positionValue,
@@ -231,7 +235,7 @@ export function calculate(form: FormValues): Calculation {
       riskRewardRatio,
       breakEvenPrice,
       marginRatioPct,
-      liqPrice,
+      liqPrice, closeFeeAtStop, actualStopCostPct,
     ].every(Number.isFinite)
   )
     throw new Error("输入数值超出可计算范围，请检查价格和账户总额");
@@ -258,6 +262,8 @@ export function calculate(form: FormValues): Calculation {
     totalFee,
     openFee,
     closeFee,
+    closeFeeAtStop,
+    feeModel: "per-fill-v1",
     stopDistancePct,
     profitDistancePct,
     feeCostPct,
@@ -279,14 +285,16 @@ export function riskChecks(r: Calculation): RiskCheck[] {
     r.direction === "long"
       ? r.takeProfit > r.breakEvenPrice
       : r.takeProfit < r.breakEvenPrice;
+  const cashNeeded = r.marginRequired + r.openFee;
+  const crossesScenario = r.liqPrice > 0 && (r.direction === "long" ? r.stopLoss <= r.liqPrice : r.stopLoss >= r.liqPrice);
   return [
     {
-      level: r.marginRequired > r.accountTotal ? "danger" : "pass",
+      level: cashNeeded > r.accountTotal ? "danger" : "pass",
       title: "可用保证金",
       text:
-        r.marginRequired > r.accountTotal
-          ? "所需保证金超出账户余额，请减小风险预算或调整杠杆。"
-          : `保证金 ${fmt(r.marginRequired)} USDT，未超出账户总额。`,
+        cashNeeded > r.accountTotal
+          ? "初始保证金与开仓手续费合计超出所填账户总额。"
+          : `保证金与开仓费约 ${fmt(cashNeeded)} USDT；未扣除其他仓位或挂单占用。`,
     },
     {
       level: r.marginRatioPct > 30 ? "warn" : "pass",
@@ -314,9 +322,9 @@ export function riskChecks(r: Calculation): RiskCheck[] {
       text: `${r.leverage}x${r.leverage > 20 ? " 高杠杆，极端行情下可能被强平。" : "，不超过 20x。"}`,
     },
     {
-      level: "pass",
+      level: crossesScenario ? "warn" : "pass",
       title: "止损方向",
-      text:
+      text: crossesScenario ? "在假设的逐仓情景下，估算强平价可能先于止损触及；真实触发取决于标记价格与保证金设置。" :
         r.direction === "long"
           ? "做多，止损价格小于开仓价格。"
           : "做空，止损价格大于开仓价格。",

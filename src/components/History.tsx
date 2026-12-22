@@ -40,7 +40,7 @@ export default function History({
       className="panel history"
       id="history"
       aria-label="计算历史记录"
-      data-reveal
+
     >
       <div className="history-header">
         <div>
@@ -52,6 +52,8 @@ export default function History({
         <div className="history-actions">
           <button
             className="button secondary small"
+            disabled={!records.length}
+            aria-pressed={selectMode}
             onClick={() => {
               setSelectMode(!selectMode);
               setSelected(new Set());
@@ -70,7 +72,8 @@ export default function History({
           )}
           <button
             className="button secondary small"
-            disabled={exporting}
+            disabled={exporting || !records.length}
+            aria-busy={exporting}
             onClick={exportExcel}
           >
             {exporting ? "正在导出…" : "↓ 导出 Excel"}
@@ -99,7 +102,7 @@ export default function History({
               key={f}
               className={filter === f ? "active" : ""}
               aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
+              onClick={() => { if (f !== filter) { setSelected(new Set()); setFilter(f); } }}
             >
               {f === "all" ? "全部" : f === "long" ? "做多" : "做空"}
             </button>

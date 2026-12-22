@@ -18,7 +18,7 @@ for (const direction of ["long", "short"] as const) {
     await expect(page.locator("#history tbody tr")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "填入示例价格" })).toHaveCount(0);
     await page.getByRole("button", { name: "计算仓位" }).click();
-    await expect(page.getByTestId("position-value")).toContainText("785.85");
+    await expect(page.getByTestId("position-value")).toContainText(direction === "long" ? "786.20" : "785.51");
     await expect(page.locator("#history tbody tr")).toHaveCount(1);
     await nav.getByRole("link", { name: "结果" }).click();
     await expect(page).toHaveURL(/#plan$/);
@@ -76,7 +76,7 @@ test("committed results replay without moving focus or closing open details", as
   await expect(plan.getByText("待重新计算", { exact: true })).toBeVisible();
   expect(await first!.evaluate(el => el.isConnected)).toBe(true);
   await submit.click();
-  await expect(amount).toContainText("785.85");
+  await expect(amount).toContainText("785.51");
   expect(await first!.evaluate(el => el.isConnected)).toBe(false);
   await expect(plan.locator(".metric-disclosure")).toHaveJSProperty("open", true);
   await expect(submit).toBeFocused();
@@ -98,5 +98,23 @@ test("reduced motion skips every new entrance even after a live preference chang
     await expect(item).toHaveCSS("transform", "none");
     await expect(item).toHaveCSS("opacity", "1");
   }
-  await expect(plan.getByTestId("position-value")).toContainText("569.74");
+  await expect(plan.getByTestId("position-value")).toContainText("569.49");
+});
+
+test("empty actions explain availability; filtering cannot silently delete hidden selections",async({page})=>{
+  await page.goto("/");
+  await expect(page.getByRole("button",{name:/导出 Excel/})).toBeDisabled();
+  await expect(page.getByRole("button",{name:"选择删除"})).toBeDisabled();
+  await expect(page.getByRole("button",{name:"恢复自动 3:1"})).toBeDisabled();
+  await page.getByRole("button",{name:"填入示例价格"}).click();
+  await page.getByRole("button",{name:"计算仓位"}).click();
+  await page.getByRole("button",{name:"选择删除"}).click();
+  await page.locator("#history tbody input[type=checkbox]").first().check();
+  await expect(page.getByRole("button",{name:"删除选中 (1)"})).toBeEnabled();
+  await page.locator(".history-filter").getByRole("button",{name:"做多"}).click();
+  await expect(page.getByRole("button",{name:"删除选中 (0)"})).toBeDisabled();
+  await page.locator(".history-filter").getByRole("button",{name:"全部"}).click();
+  await expect(page.locator("#history tbody tr")).toHaveCount(1);
+  await page.getByText("计算口径与限制",{exact:true}).click();
+  await expect(page.locator(".model-note p").first()).toContainText("按 U 本位线性合约");
 });
