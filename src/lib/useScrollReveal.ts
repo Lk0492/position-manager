@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { guides, inkText, limit, outline, type Kind } from "./draftInk";
+import { atScrollEnd, openingProgress, scrollProgress } from "./blueprintProgress";
 
 /** Explicit paint subjects. A trading warning, balance, saved trade or live quote is never concealed. */
 const groups: [Kind, string][] = [
@@ -70,7 +71,18 @@ export function useBlueprint() {
       if (scanNeeded) { scanNeeded = false; addAll(); }
       if (dirty) { for (const s of subjects.values()) measure(s); dirty = false; }
       let liveClock = false, visiblePens = 0, guideOn = false;
-      const vh = innerHeight, vw = document.documentElement.clientWidth;
+      // The native root scroller defines the reachable end (including after a resize).
+      const viewport = document.scrollingElement || document.documentElement;
+      const vh = viewport.clientHeight, vw = viewport.clientWidth;
+      const maxScroll = Math.max(0, viewport.scrollHeight - vh);
+      const stroke = Math.max(205, Math.min(420, vh * .48));
+      if (atScrollEnd(sy, maxScroll)) {
+        // A scrollbar drag, End key, or restored/short page can beat IntersectionObserver.
+        // Release only subjects actually in this viewport; skipped middle sections keep their own scroll progress.
+        for (const s of subjects.values()) {
+          if (s.y < sy + vh && s.y + s.h > sy) finish(s);
+        }
+      }
       // IntersectionObserver only narrows the set. For lower content progress is geometric,
       // not an intersection-triggered timer: a paused scroll stays on the same drawing.
       for (const s of new Set([...intro, ...nearby])) {
@@ -79,11 +91,10 @@ export function useBlueprint() {
         if (y + s.h < -2) { finish(s); continue; }
         const inView = y < vh && y + s.h > 0;
         const stagger = (s.kind === "shell" ? 0 : 18) + limit(x / vw) * 40;
-        const scrollP = limit((vh - y - 8 - stagger) / Math.max(205,Math.min(420,vh * .48)));
         const opening = s.delay !== null;
-        const p = Math.max(0, s.progress, opening
-          ? limit((now - start - s.delay!) / (s.kind === "shell" ? 1900 : 1620))
-          : scrollP);
+        const p = Math.max(s.progress, opening
+          ? openingProgress(now - start, s.delay!, s.kind === "shell" ? 1900 : 1620)
+          : scrollProgress(vh - y, maxScroll + vh - s.y, 8 + stagger, stroke));
         if (p >= 1) { finish(s); continue; }
         if (opening) liveClock = true;
         if (!inView && !opening) continue;
@@ -115,7 +126,7 @@ export function useBlueprint() {
       for (const e of entries) {
         const s = subjects.get(e.target as HTMLElement); if (!s) continue;
         if (e.isIntersecting) nearby.add(s);
-        else if (e.boundingClientRect.bottom < 0) finish(s);
+        else if (e.boundingClientRect.bottom < 0 && (nearby.has(s) || intro.has(s))) finish(s);
         else if (!intro.has(s)) { nearby.delete(s); s.ruler?.remove(); s.ruler = undefined; }
       }
       schedule();
@@ -150,6 +161,7 @@ export function useBlueprint() {
       layer!.replaceChildren(); delete root!.dataset.draft; delete root!.dataset.draftFallback; delete root!.dataset.penVisible;
       if (brush) CSS.highlights.delete("pm-unwritten");
       window.removeEventListener("scroll",schedule); window.removeEventListener("resize",resized);
+      window.visualViewport?.removeEventListener("resize",resized);
       window.removeEventListener("keydown",escape); window.removeEventListener("pageshow",restore);
       window.removeEventListener("hashchange",stop); window.removeEventListener("beforeprint",stop);
       document.removeEventListener("visibilitychange",visible);
@@ -159,6 +171,7 @@ export function useBlueprint() {
     addAll(); schedule();
     changes.observe(root,{subtree:true,childList:true}); preferences.forEach(q => q.addEventListener("change",pref));
     window.addEventListener("scroll",schedule,{passive:true}); window.addEventListener("resize",resized);
+    window.visualViewport?.addEventListener("resize",resized);
     window.addEventListener("keydown",escape); window.addEventListener("pageshow",restore);
     window.addEventListener("hashchange",stop); window.addEventListener("beforeprint",stop);
     document.addEventListener("visibilitychange",visible);
