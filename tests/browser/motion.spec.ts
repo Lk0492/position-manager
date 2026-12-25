@@ -1,26 +1,89 @@
 import { test, expect } from "@playwright/test";
 
-for (const width of [390,1440]) {
-  test(`scroll distance scrubs the same frame, pauses while still, and never conceals finished content at ${width}px`,async({page})=>{
-    await page.setViewportSize({width,height:800});await page.emulateMedia({reducedMotion:"no-preference"});await page.goto("/");
-    const node=page.locator("#history");const id=await node.getAttribute("data-draft-id");expect(id).not.toBeNull();
-    const where=await node.evaluate(e=>e.getBoundingClientRect().top+scrollY);
-    const at=async(y:number)=>{await page.evaluate(y=>scrollTo({top:y,behavior:"instant"}),y);await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));};
-    await at(where-740);
-    const phase=()=>node.evaluate(el=>Number((el as HTMLElement).dataset.draftP));
-    await expect.poll(phase).toBeGreaterThan(50); const p1=await phase(); expect(p1).toBeLessThan(380);
-    const frame=page.locator(`.draft-box[data-for="${id}"]`);
-    await expect(frame.locator(".draft-size")).toBeVisible(); const first=await frame.locator(".draft-size").textContent();
-    await page.waitForTimeout(240);expect(await phase()).toBe(p1);
-    await at(where-677);const p2=await phase();expect(p2).toBeGreaterThan(p1+80);
-    expect(await frame.locator(".draft-size").textContent()).not.toBe(first);
-    await at(where-230); await expect(node).not.toHaveAttribute("data-draft-phase",/./);
-    await at(0);await at(where-680);await expect(frame).toHaveCount(0);
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    await page.locator('.site-header a[href="#history"]').evaluate(el=>(el as HTMLAnchorElement).click());
-    await expect.poll(()=>node.evaluate(el=>Math.abs(el.getBoundingClientRect().top))).toBeLessThan(30);
+for (const width of [390, 1440]) {
+  test(`visible drawing continues at rest, settles and never replays on return at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    const node = page.locator("#history");
+    const id = await node.getAttribute("data-draft-id");
+    expect(id).not.toBeNull();
+    const result = await page.evaluate(async () => {
+      const el = document.querySelector<HTMLElement>("#history")!;
+      const title = el.querySelector("h2")!;
+      const vh = document.scrollingElement!.clientHeight;
+      const where = el.getBoundingClientRect().top + scrollY;
+      scrollTo({ top: where - vh + 180, behavior: "instant" });
+      const y = scrollY;
+      const samples: { t: number; p: number; width: number; pinCount: number; label: boolean; y: number }[] = [];
+      const started = performance.now();
+      await new Promise<void>(resolve => {
+        const sample = (now: number) => {
+          const box = document.querySelector<HTMLElement>(`.draft-box[data-for="${el.dataset.draftId}"]`);
+          samples.push({
+            t: now - started, p: Number(el.dataset.draftP ?? 1000), width: box?.getBoundingClientRect().width ?? 0,
+            pinCount: box?.querySelectorAll(".draft-pin").length ?? 0,
+            label: /\d+ × \d+/.test(box?.querySelector(".draft-size")?.textContent ?? ""), y: scrollY,
+          });
+          if (now - started > 1250) resolve(); else requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      const hidden = [...CSS.highlights?.get("pm-unwritten") || []].some(r => title.contains(r.startContainer) && r.toString().length);
+      return { where, y, samples, hidden, active: el.hasAttribute("data-draft-id") };
+    });
+    const rising = result.samples.filter(s => s.p > 12 && s.p < 980);
+    expect(rising.length).toBeGreaterThan(2);
+    expect(rising.every(s => Math.abs(s.y - result.y) <= 1)).toBe(true);
+    expect(rising.some(s => s.pinCount === 4 && s.label)).toBe(true);
+    expect(rising.at(-1)!.p).toBeGreaterThan(rising[0].p + 100);
+    expect(Math.max(...rising.map(s => s.width))).toBeGreaterThan(rising[0].width + 2);
+    expect(result.active).toBe(false);
+    expect(result.hidden).toBe(false);
+    await expect(page.locator(`.draft-box[data-for="${id}"]`)).toHaveCount(0);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.evaluate(y => scrollTo({ top: y, behavior: "instant" }), result.y);
+    await expect(node).not.toHaveAttribute("data-draft-id", /./);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.locator('.site-header a[href="#history"]').evaluate(el => (el as HTMLAnchorElement).click());
+    await expect.poll(() => node.evaluate(el => Math.abs(el.getBoundingClientRect().top))).toBeLessThan(30);
   });
 }
+
+test("rapidly scrolling away finishes a started section, without globally skipping unseen content", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const state = await page.evaluate(async () => {
+    const history = document.querySelector<HTMLElement>("#history")!;
+    const footer = document.querySelector<HTMLElement>("footer")!;
+    const vh = document.scrollingElement!.clientHeight;
+    const y = history.getBoundingClientRect().top + scrollY - vh + 120;
+    const footerID = footer.dataset.draftId;
+    scrollTo({ top: y, behavior: "instant" });
+    await new Promise<void>(resolve => {
+      const end = performance.now() + 500;
+      const sample = () => {
+        const p = Number(history.dataset.draftP);
+        if ((p > 30 && p < 900) || performance.now() > end) resolve();
+        else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    const painted = Number(history.dataset.draftP);
+    scrollTo({ top: 0, behavior: "instant" });
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    return { y, painted, historyDone: !history.hasAttribute("data-draft-id"), footerID, footerStillUnseen: footer.dataset.draftId === footerID };
+  });
+  expect(state.painted).toBeGreaterThan(30);
+  expect(state.painted).toBeLessThan(900);
+  expect(state.historyDone).toBe(true);
+  expect(state.footerID).toBeTruthy();
+  expect(state.footerStillUnseen).toBe(true);
+  await page.evaluate(y => scrollTo({ top: y, behavior: "instant" }), state.y);
+  await expect(page.locator("#history")).not.toHaveAttribute("data-draft-id", /./);
+});
+
 test("reduced motion and a live preference change leave all content usable", async ({
   page,
 }) => {

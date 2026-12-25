@@ -1,35 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { atScrollEnd, openingProgress, scrollProgress } from "../src/lib/blueprintProgress";
+import { atScrollEnd, batchDelay, drawingProgress, drawRate, strokeDuration } from "../src/lib/blueprintProgress";
 
-describe("blueprint timing and reachable scroll range", () => {
-  it("runs opening strokes and stagger at 1.25x, not 25% off the duration", () => {
-    for (const delay of [120, 120 + 7 * 172]) {
-      for (const duration of [1620, 1900]) {
-        for (const part of [0, 0.25, 0.5, 0.75, 1]) {
-          expect(openingProgress((delay + duration * part) / 1.25, delay, duration)).toBeCloseTo(part, 12);
+describe("blueprint clock and reachable viewport end", () => {
+  it("doubles the previous 1.25x speed without changing stroke order", () => {
+    expect(drawRate).toBe(2.5);
+    for (const opening of [true, false]) {
+      for (const index of [0, 2, 18, 100]) {
+        const delay = batchDelay(index, opening);
+        for (const duration of [strokeDuration("copy"), strokeDuration("shell")]) {
+          for (const part of [0, .25, .43, .75, 1]) {
+            const previousElapsed = (delay + duration * part) / 1.25;
+            expect(drawingProgress(previousElapsed / 2, delay, duration)).toBeCloseTo(part, 12);
+          }
         }
       }
     }
+    expect(strokeDuration("copy") / drawRate).toBe(648);
+    expect(strokeDuration("shell") / drawRate).toBe(760);
   });
 
-  it("uses 80% of the original stroke and lead-in distance on ordinary sections", () => {
-    expect(scrollProgress(16, 2000, 20, 400)).toBe(0);
-    expect(scrollProgress(176, 2000, 20, 400)).toBeCloseTo(0.5);
-    expect(scrollProgress(336, 2000, 20, 400)).toBe(1);
-  });
-
-  it("fits even a tiny footer runway without completing an intermediate pause", () => {
-    for (const available of [1.8, 22, 90.5, 200]) {
-      const half = scrollProgress(available / 2, available, 20, 400);
-      expect(half).toBeCloseTo(0.475);
-      expect(scrollProgress(available * 0.9, available, 20, 400)).toBeGreaterThan(half);
-      expect(scrollProgress(available, available, 20, 400)).toBe(1);
+  it("never creates an unbounded stagger queue as more items enter together", () => {
+    for (const opening of [true, false]) {
+      const maximum = (batchDelay(10000, opening) + strokeDuration("shell")) / drawRate;
+      expect(maximum).toBeLessThanOrEqual(opening ? 1064 : 904);
+      expect(drawingProgress(maximum, batchDelay(10000, opening), strokeDuration("shell"))).toBe(1);
     }
-    expect(scrollProgress(-20, 110, 20, 400)).toBe(0);
-    expect(scrollProgress(0, 0, 20, 400)).toBe(0);
+    expect(batchDelay(0, true)).toBeLessThan(batchDelay(1, true));
+    expect(batchDelay(0, false)).toBeLessThan(batchDelay(1, false));
   });
 
-  it("recognises real, non-scrollable and fractional page ends, not an ordinary pause", () => {
+  it("finishes from elapsed time without needing any scroll delta", () => {
+    expect(drawingProgress(0, 0, 1620)).toBe(0);
+    expect(drawingProgress(324, 0, 1620)).toBe(.5);
+    expect(drawingProgress(648, 0, 1620)).toBe(1);
+    expect(drawingProgress(10000, 0, 1620)).toBe(1);
+  });
+
+  it("recognises real, non-scrollable and fractional page ends", () => {
     expect(atScrollEnd(0, 0)).toBe(true);
     expect(atScrollEnd(398.75, 400)).toBe(false);
     expect(atScrollEnd(399.25, 400)).toBe(true);

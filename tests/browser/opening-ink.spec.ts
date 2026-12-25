@@ -1,41 +1,56 @@
 import { test, expect } from "@playwright/test";
 
-for (const width of [390,1280]) {
-  test(`measured selection frames precede glyphs and expand to the actual title at ${width}px`, async ({page}) => {
-    await page.setViewportSize({width,height:820});
-    await page.emulateMedia({reducedMotion:"no-preference",colorScheme:width===390?"dark":"light"});
-    // Record from the first animation frame rather than relying on locator polling to catch a 100ms window.
+for (const width of [390, 1280]) {
+  test(`first-load measured frames precede glyphs and settle at double speed at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: width === 390 ? "dark" : "light" });
     await page.addInitScript(() => {
-      const samples: {p:number;width:number}[] = [];
-      (window as Window & {draftSamples?: typeof samples}).draftSamples=samples;
-      const start=performance.now();
-      const sample=()=>{const t=document.querySelector<HTMLElement>(".hero h1[data-draft-id]");
-        const frame=t&&document.querySelector<HTMLElement>(`.draft-box[data-for="${t.dataset.draftId}"]`);
-        if(t&&frame) samples.push({p:Number(t.dataset.draftP),width:frame.getBoundingClientRect().width});
-        if(performance.now()-start<9000) requestAnimationFrame(sample);
-      }; requestAnimationFrame(sample);
+      const samples: { time: number; p: number; width: number; pins: number; label: boolean; phase: string; hidden: number; actual: number }[] = [];
+      const state = { samples, done: false };
+      (window as Window & { draftSamples?: typeof state }).draftSamples = state;
+      const start = performance.now();
+      let seen = false;
+      const sample = (now: number) => {
+        const t = document.querySelector<HTMLElement>(".hero h1[data-draft-id]");
+        const frame = t && document.querySelector<HTMLElement>(`.draft-box[data-for="${t.dataset.draftId}"]`);
+        if (t) {
+          seen = true;
+          const range = document.createRange(); range.selectNodeContents(t);
+          const hidden = [...CSS.highlights?.get("pm-unwritten") || []].filter(r => t.contains(r.startContainer)).reduce((n,r) => n + r.toString().length, 0);
+          samples.push({
+            time: now, p: Number(t.dataset.draftP ?? 0), width: frame?.getBoundingClientRect().width ?? 0,
+            pins: frame?.querySelectorAll(".draft-pin").length ?? 0, label: /\d+ × \d+/.test(frame?.querySelector(".draft-size")?.textContent ?? ""),
+            phase: t.dataset.draftPhase ?? "", hidden, actual: range.getBoundingClientRect().width,
+          });
+        }
+        if (seen && !t) { state.done = true; return; }
+        if (performance.now() - start < 6000) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
     });
     await page.goto("/");
-    const title=page.locator(".hero h1");
-    const id=await title.getAttribute("data-draft-id"); expect(id).not.toBeNull();
-    const box=page.locator(`.draft-box[data-for="${id}"]`);
-    await expect(box).toBeVisible();
-    await expect(box.locator(".draft-pin")).toHaveCount(4);
-    await expect(box.locator(".draft-size")).toHaveText(/\d+ × \d+/);
-    const early=await page.waitForFunction(()=>{
-      const samples=(window as Window & {draftSamples?: {p:number;width:number}[]}).draftSamples || [];
-      return samples.find(s=>s.p>12 && s.p<200)?.width || false;
-    }).then(j=>j.jsonValue()) as number;
-    await expect(title).toHaveAttribute("data-draft-phase","develop");
-    const full=await box.evaluate(n=>n.getBoundingClientRect().width);
-    expect(full).toBeGreaterThan(early+2);
-    const actual=await title.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return range.getBoundingClientRect().width;});
-    expect(Math.abs(full-actual)).toBeLessThan(2);
-    // Where available, the unfinished suffix is a native text Range, not duplicate hidden labels.
-    await expect.poll(()=>title.evaluate(el=>{const h=CSS.highlights?.get("pm-unwritten");return h?[...h].filter(r=>el.contains(r.startContainer)).reduce((n,r)=>n+r.toString().length,0):0;})).toBe(0);
-    await expect(box).toHaveCount(0);
-    await expect(page.locator(".draft-layer")).toHaveCSS("pointer-events","none");
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const result = await page.waitForFunction(() => {
+      const state = (window as Window & { draftSamples?: { samples: unknown[]; done: boolean } }).draftSamples;
+      return state?.done ? state.samples : false;
+    }).then(j => j.jsonValue()) as { time: number; p: number; width: number; pins: number; label: boolean; phase: string; hidden: number; actual: number }[];
+    const early = result.find(s => s.p > 20 && s.p < 220 && s.label);
+    const full = result.find(s => s.p >= 450 && s.p < 950 && s.label);
+    const late = result.find(s => s.p >= 850 && s.p < 990);
+    expect(early).toBeTruthy();
+    expect(full).toBeTruthy();
+    expect(late).toBeTruthy();
+    expect(early!.pins).toBe(4);
+    expect(early!.phase).toBe("wire");
+    expect(full!.phase).toBe("develop");
+    expect(full!.width).toBeGreaterThan(early!.width + 2);
+    expect(Math.abs(full!.width - full!.actual)).toBeLessThan(2);
+    expect(late!.hidden).toBe(0);
+    const estimatedDuration = (late!.time - early!.time) * 1000 / (late!.p - early!.p);
+    expect(estimatedDuration).toBeGreaterThan(500);
+    expect(estimatedDuration).toBeLessThan(800);
+    await expect(page.locator(".hero h1")).not.toHaveAttribute("data-draft-id", /./);
+    await expect(page.locator(".draft-layer")).toHaveCSS("pointer-events", "none");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
 

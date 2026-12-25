@@ -41,7 +41,7 @@ async function runway(page: Page) {
 for (const size of [{ width: 1536, height: 864, mobile: false }, { width: 390, height: 760, mobile: true }]) {
   test.describe(size.mobile ? "touch viewport" : "desktop viewport", () => {
     test.use({ viewport: { width: size.width, height: size.height }, isMobile: size.mobile, hasTouch: size.mobile });
-    test("the last frames scrub while paused, finish at the real end and stay readable on return", async ({ page }) => {
+    test("the last frames finish at rest and stay readable at End and on return", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.goto("/");
       const { enter, end } = await runway(page);
@@ -50,14 +50,15 @@ for (const size of [{ width: 1536, height: 864, mobile: false }, { width: 390, h
       const id = await footer.getAttribute("data-draft-id");
       expect(id).not.toBeNull();
       await scrollToY(page, middle);
-      const progress = () => footer.evaluate(el => Number(el.dataset.draftP));
-      await expect.poll(progress).toBeGreaterThan(40);
-      const paused = await progress();
-      expect(paused).toBeLessThan(950);
-      // This pause must NOT turn into an intersection-triggered end timer.
-      await page.waitForTimeout(250);
-      expect(await progress()).toBe(paused);
-      await expect(page.locator(`.draft-box[data-for="${id}"] .draft-size`)).toBeVisible();
+      const progress = () => footer.evaluate(el => Number(el.dataset.draftP ?? 1000));
+      await expect.poll(progress).toBeGreaterThan(35);
+      const paused = await page.evaluate(() => scrollY);
+      // Allow the real frame clock to finish; do not move the page to trigger it.
+      await expect(footer).not.toHaveAttribute("data-draft-id", /./, { timeout: 1400 });
+      expect(await page.evaluate(() => scrollY)).toBe(paused);
+      expect(await progress()).toBe(1000);
+      await expect(page.locator(`.draft-box[data-for="${id}"]`)).toHaveCount(0);
+      await expect(page.locator(".draft-guide:not([hidden])")).toHaveCount(0);
       if (size.mobile) await scrollToY(page, end);
       else await page.keyboard.press("End");
       await expectSettled(page);
@@ -117,9 +118,10 @@ test("jumping straight to End settles the footer, not every unseen section in th
   await expectSettled(page);
   await expect(unseen).toHaveAttribute("data-draft-id", spot.id!);
   await scrollToY(page, spot.top - spot.vh + 85);
-  const progress = () => unseen.evaluate(el => Number(el.dataset.draftP));
-  await expect.poll(progress).toBeGreaterThan(50);
-  expect(await progress()).toBeLessThan(850);
+  // Its first real visit starts the clock, and it settles without another scroll.
+  const progress = () => unseen.evaluate(el => Number(el.dataset.draftP ?? 1000));
+  await expect.poll(progress).toBeGreaterThan(30);
+  await expect(unseen).not.toHaveAttribute("data-draft-id", /./, { timeout: 1400 });
 });
 
 test("the CSS clipping fallback also releases footer text and dimensions", async ({ page }) => {

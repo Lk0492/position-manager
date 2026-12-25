@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { guides, inkText, limit, outline, type Kind } from "./draftInk";
-import { atScrollEnd, openingProgress, scrollProgress } from "./blueprintProgress";
+import { atScrollEnd, batchDelay, drawingProgress, strokeDuration } from "./blueprintProgress";
 
 /** Explicit paint subjects. A trading warning, balance, saved trade or live quote is never concealed. */
 const groups: [Kind, string][] = [
@@ -13,7 +13,7 @@ const all = groups.map(([, selector]) => selector).join(",");
 const reduced = "(prefers-reduced-motion: reduce)", forced = "(forced-colors: active)";
 type Subject = {
   el: HTMLElement; id: number; kind: Kind; x: number; y: number; w: number; h: number;
-  progress: number; delay: number | null; dx: number; dy: number;
+  progress: number; started: number | null; delay: number; dx: number; dy: number;
   text?: ReturnType<typeof inkText>; ruler?: ReturnType<typeof outline>; textRect?: Range;
 };
 
@@ -28,9 +28,7 @@ export function useBlueprint() {
     root.dataset.draft = "on";
     const drawGuides = guides(layer), preferences = [matchMedia(reduced), matchMedia(forced)];
     const subjects = new Map<HTMLElement, Subject>(), complete = new WeakSet<HTMLElement>();
-    const nearby = new Set<Subject>(), intro = new Set<Subject>();
     const immediate = new WeakSet<Element>();
-    const start = performance.now();
     let ticket = 0, serial = 0, disposed = false, dirty = true, scanNeeded = false, first = true;
     let sx = window.scrollX, sy = window.scrollY;
     function measure(s: Subject) {
@@ -42,26 +40,19 @@ export function useBlueprint() {
       for (const name of ["--spread-x","--spread-y","--unwritten"]) s.el.style.removeProperty(name);
       delete s.el.dataset.draftPhase; delete s.el.dataset.draftKind; delete s.el.dataset.draftP;
       delete s.el.dataset.draftId;
-      nearby.delete(s); intro.delete(s); subjects.delete(s.el); complete.add(s.el); io.unobserve(s.el);
+      subjects.delete(s.el); complete.add(s.el); io.unobserve(s.el);
     }
     function addAll() {
-      const newOnes: Subject[] = [];
       for (const el of root!.querySelectorAll<HTMLElement>(all)) {
         if (subjects.has(el) || complete.has(el) || (el.closest("#parameters,#plan,#history") && immediate.has(el.closest("#parameters,#plan,#history")!))) continue;
         const kind = groups.find(([, selector]) => el.matches(selector))![0];
-        const s: Subject = { el, id: ++serial, kind, progress: -1, delay: null, x: 0,y: 0,w: 0,h: 0,dx: 0,dy: 0 };
+        const s: Subject = { el, id: ++serial, kind, progress: -1, started: null, delay: 0, x: 0,y: 0,w: 0,h: 0,dx: 0,dy: 0 };
         if (kind === "copy") { s.textRect = document.createRange(); s.textRect.selectNodeContents(el); }
         measure(s);
         if (!s.w || !s.h) continue;
-        subjects.set(el,s); io.observe(el); newOnes.push(s);
+        subjects.set(el,s); io.observe(el);
         el.dataset.draftId = String(s.id); el.dataset.draftKind = kind; el.dataset.draftPhase = "wire";
         if (kind === "copy" || kind === "piece") s.text = inkText(el,brush);
-      }
-      if (first) {
-        const visible = newOnes.filter(s => s.y - sy < innerHeight && s.y + s.h > sy);
-        visible.sort((a,b) => Math.round(a.y / 24) - Math.round(b.y / 24) || a.x - b.x || a.id - b.id);
-        visible.forEach((s,i) => { s.delay = 120 + i * 172; intro.add(s); nearby.add(s); });
-        first = false;
       }
     }
     function schedule() { if (!disposed && !ticket && !document.hidden) ticket = requestAnimationFrame(paint); }
@@ -75,29 +66,31 @@ export function useBlueprint() {
       const viewport = document.scrollingElement || document.documentElement;
       const vh = viewport.clientHeight, vw = viewport.clientWidth;
       const maxScroll = Math.max(0, viewport.scrollHeight - vh);
-      const stroke = Math.max(205, Math.min(420, vh * .48));
-      if (atScrollEnd(sy, maxScroll)) {
-        // A scrollbar drag, End key, or restored/short page can beat IntersectionObserver.
-        // Release only subjects actually in this viewport; skipped middle sections keep their own scroll progress.
-        for (const s of subjects.values()) {
-          if (s.y < sy + vh && s.y + s.h > sy) finish(s);
-        }
-      }
-      // IntersectionObserver only narrows the set. For lower content progress is geometric,
-      // not an intersection-triggered timer: a paused scroll stays on the same drawing.
-      for (const s of new Set([...intro, ...nearby])) {
+      const atEnd = atScrollEnd(sy, maxScroll);
+      const visible: Subject[] = [], arrivals: Subject[] = [];
+      // Cached geometry, not IO delivery order, handles even an instantaneous scrollbar jump.
+      // The explicit subjects are bounded (saved tables are represented by one subject).
+      for (const s of subjects.values()) {
         if (!s.el.isConnected) { finish(s); continue; }
+        const inView = s.w > 0 && s.h > 0 && s.y < sy + vh && s.y + s.h > sy;
+        if (!inView) {
+          // Once seen, finish offscreen rather than leaving half-drawn text to reappear later.
+          if (s.started !== null) finish(s);
+          continue;
+        }
+        if (atEnd) { finish(s); continue; }
+        visible.push(s);
+        if (s.started === null) arrivals.push(s);
+      }
+      arrivals.sort((a,b) => Math.round(a.y / 24) - Math.round(b.y / 24) || a.x - b.x || a.id - b.id);
+      arrivals.forEach((s,i) => { s.started = now; s.delay = batchDelay(i, first); });
+      first = false;
+      // Scroll enters a subject once; the animation clock keeps running even at rest.
+      for (const s of visible) {
         const y = s.y - sy, x = s.x - sx;
-        if (y + s.h < -2) { finish(s); continue; }
-        const inView = y < vh && y + s.h > 0;
-        const stagger = (s.kind === "shell" ? 0 : 18) + limit(x / vw) * 40;
-        const opening = s.delay !== null;
-        const p = Math.max(s.progress, opening
-          ? openingProgress(now - start, s.delay!, s.kind === "shell" ? 1900 : 1620)
-          : scrollProgress(vh - y, maxScroll + vh - s.y, 8 + stagger, stroke));
+        const p = Math.max(s.progress, drawingProgress(now - s.started!, s.delay, strokeDuration(s.kind)));
         if (p >= 1) { finish(s); continue; }
-        if (opening) liveClock = true;
-        if (!inView && !opening) continue;
+        liveClock = true;
         if (Math.abs(p - s.progress) > .0008) {
           s.progress = p; s.el.dataset.draftP = String(Math.round(p*1000));
           const written = limit((p - .43) / .40);
@@ -111,7 +104,7 @@ export function useBlueprint() {
             if (!brush) s.el.style.setProperty("--unwritten", (100 - written*100).toFixed(1) + "%");
           }
         }
-        if (inView && p > .012 && p < .99) {
+        if (p > .012 && p < .99) {
           s.ruler ??= outline(layer!,s.id);
           s.ruler.paint(x+s.dx,y+s.dy,s.w,s.h,p,vw,vh);
           visiblePens++;
@@ -122,15 +115,7 @@ export function useBlueprint() {
       root!.toggleAttribute("data-pen-visible", visiblePens > 0 || liveClock);
       if (liveClock) schedule();
     }
-    const io = new IntersectionObserver(entries => {
-      for (const e of entries) {
-        const s = subjects.get(e.target as HTMLElement); if (!s) continue;
-        if (e.isIntersecting) nearby.add(s);
-        else if (e.boundingClientRect.bottom < 0 && (nearby.has(s) || intro.has(s))) finish(s);
-        else if (!intro.has(s)) { nearby.delete(s); s.ruler?.remove(); s.ruler = undefined; }
-      }
-      schedule();
-    },{rootMargin:"90px 0px",threshold:0});
+    const io = new IntersectionObserver(schedule,{rootMargin:"90px 0px",threshold:0});
     const resized = () => { dirty = true; scanNeeded = true; schedule(); };
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(resized) : null;
     ro?.observe(root);
